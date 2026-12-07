@@ -54,6 +54,9 @@ pub const TRAY_AVAILABLE: bool = cfg!(any(target_os = "macos", target_os = "wind
 pub fn tray_locale(locale: Locale) -> TrayLocale {
     match locale {
         Locale::ZhCn => TrayLocale::ZhCn,
+        // 繁體中文: the tray menu's own strings still exist only in Simplified (`TrayLocale`), so
+        // a Traditional interface keeps the Simplified menu until that gains a `zhTw`.
+        Locale::ZhTw => TrayLocale::ZhCn,
         Locale::En => TrayLocale::En,
         Locale::System => system_tray_locale().unwrap_or_default(),
     }

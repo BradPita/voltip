@@ -84,6 +84,14 @@ function eyebrowTexts(root: ParentNode): string[] {
     .filter((text) => text.length > 0 && text !== "·");
 }
 
+/** Every `title` / `aria-label` / `placeholder` the shell and its pages set: UI copy that never
+ *  reaches `textContent` (the title bar's search tooltip, the toolbar's placeholder). */
+function shellAttributes(root: ParentNode = document.body): string[] {
+  return [...root.querySelectorAll("[title], [aria-label], [placeholder]")].flatMap((el) =>
+    ["title", "aria-label", "placeholder"].map((attr) => el.getAttribute(attr) ?? ""),
+  );
+}
+
 /** English sample history so the assertion below is about UI copy, not user text. */
 function englishHistory(): HistoryEntry[] {
   const base = {
@@ -220,10 +228,12 @@ function withStreamingModel() {
 
 /** Text the user (or the sample core) produced, never UI copy: excluded from the CJK sweep. The
  *  language pickers name each language in itself on purpose (endonyms, like `English`). */
+const ENDONYMS = ["简体中文", "繁體中文"];
+
 function uiText(root: HTMLElement): string {
   const clone = root.cloneNode(true) as HTMLElement;
   for (const el of clone.querySelectorAll("[data-user-text], [data-endonyms]")) el.remove();
-  return (clone.textContent ?? "").replaceAll("简体中文", "");
+  return ENDONYMS.reduce((text, endonym) => text.replaceAll(endonym, ""), clone.textContent ?? "");
 }
 
 describe("locale", () => {
@@ -260,47 +270,79 @@ describe("locale", () => {
     expect(bare).toEqual(PAGES_WITHOUT_EYEBROWS);
   });
 
-  it("regression: under zh-CN no page shows an ASCII-caps eyebrow or an English gloss after a Chinese title", async () => {
+  /** The two Chinese locales the shell renders. */
+  const CHINESE_LOCALES = [
+    { setting: "zh-CN", tag: "zh-CN" },
+    { setting: "zh-TW", tag: "zh-TW" },
+  ] as const;
+
+  it("regression: under zh-CN or zh-TW no page shows an ASCII-caps eyebrow or an English gloss after a Chinese title", async () => {
     // User 2026-09-25: with a language switch in place the UI must not mix the two languages —
-    // no `SETTINGS` over 设置, no `LOCAL MODELS · 本地模型`, no `语音识别 · ASR`.
+    // no `SETTINGS` over 设置, no `LOCAL MODELS · 本地模型`, no `语音识别 · ASR`. The same rule
+    // holds for 繁體中文 (2026-12-08): its pages are Traditional and carry no Latin gloss.
     const offending: string[] = [];
     const bare: string[] = [];
-    for (const [path, title] of ROUTES) {
-      const { unmount } = renderApp({ path, systemLanguage: "zh-CN" });
-      expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
-      if (path === "/overlay") await screen.findByTestId("page-overlay");
-      else await screen.findAllByText(/^Fifine K669/);
-      await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
-      const labels = eyebrowTexts(document.body);
-      if (labels.length === 0) bare.push(path);
-      // The settings dialog's group nav: the tabs carry the Chinese group name and nothing else.
-      const nav = document.querySelector('[role="dialog"] nav');
-      if (nav) {
-        for (const tab of nav.querySelectorAll('[role="tab"]')) {
-          const text = (tab.textContent ?? "").trim();
-          // "AI" is how Chinese UIs say it (the owner named the group AI 模型, 2026-09-27; the
-          // title bar's AI 润色 too); any other Latin letter in a tab is an English gloss.
-          if (/[A-Za-z]/.test(text.replace(/\bAI\b/g, ""))) offending.push(`${path} tab: ${text}`);
-        }
-        for (const mono of nav.querySelectorAll('[class~="mono"]')) {
-          const text = (mono.textContent ?? "").trim();
-          // The footer names the app and its version (`Voltip 0.3.0`): a product name, not prose.
-          if (/[A-Za-z]{3,}/.test(text.replace(/^Voltip(?: [0-9][0-9A-Za-z.+-]*)?$/, ""))) {
-            offending.push(`${path} nav mono: ${text}`);
+    for (const { setting, tag } of CHINESE_LOCALES) {
+      for (const [path, title] of ROUTES) {
+        const { unmount } = renderApp({ path, systemLanguage: setting });
+        // The Simplified page names come from the route table; 繁體 renders the same pages with
+        // Traditional titles, which the `<html lang>` and the label checks below cover.
+        if (setting === "zh-CN") await screen.findByRole("heading", { name: title, level: 1 });
+        if (path === "/overlay") await screen.findByTestId("page-overlay");
+        else await screen.findAllByText(/^Fifine K669/);
+        await waitFor(() => expect(document.documentElement.lang).toBe(tag));
+        const labels = eyebrowTexts(document.body);
+        if (labels.length === 0) bare.push(path);
+        // The settings dialog's group nav: the tabs carry the Chinese group name and nothing else.
+        const nav = document.querySelector('[role="dialog"] nav');
+        if (nav) {
+          for (const tab of nav.querySelectorAll('[role="tab"]')) {
+            const text = (tab.textContent ?? "").trim();
+            // "AI" is how Chinese UIs say it (the owner named the group AI 模型, 2026-09-27; the
+            // title bar's AI 润色 too); any other Latin letter in a tab is an English gloss.
+            if (/[A-Za-z]/.test(text.replace(/\bAI\b/g, ""))) {
+              offending.push(`${setting} ${path} tab: ${text}`);
+            }
+          }
+          for (const mono of nav.querySelectorAll('[class~="mono"]')) {
+            const text = (mono.textContent ?? "").trim();
+            // The footer names the app and its version (`Voltip 0.3.0`): a product name, not prose.
+            if (/[A-Za-z]{3,}/.test(text.replace(/^Voltip(?: [0-9][0-9A-Za-z.+-]*)?$/, ""))) {
+              offending.push(`${setting} ${path} nav mono: ${text}`);
+            }
           }
         }
-      }
-      for (const text of labels) {
-        if (ASCII_CAPS.test(text)) offending.push(`${path} caps eyebrow: ${text}`);
-        const gloss = text.match(CJK_THEN_GLOSS)?.[1];
-        if (gloss !== undefined && !LATIN_TERMS.has(gloss)) {
-          offending.push(`${path} gloss eyebrow: ${text}`);
+        for (const text of labels) {
+          if (ASCII_CAPS.test(text)) offending.push(`${setting} ${path} caps eyebrow: ${text}`);
+          const gloss = text.match(CJK_THEN_GLOSS)?.[1];
+          if (gloss !== undefined && !LATIN_TERMS.has(gloss)) {
+            offending.push(`${setting} ${path} gloss eyebrow: ${text}`);
+          }
         }
+        unmount();
       }
-      unmount();
     }
     expect(offending).toEqual([]);
-    expect(bare).toEqual(PAGES_WITHOUT_EYEBROWS);
+    // Each locale's pass finds the same pages without eyebrows, in route order.
+    expect(bare).toEqual([...PAGES_WITHOUT_EYEBROWS, ...PAGES_WITHOUT_EYEBROWS]);
+  });
+
+  it("regression: a Traditional system renders the shell in Traditional wording", async () => {
+    // 2026-12-08: `zh-TW` is a locale of its own; `system` on a 繁體 environment picks it, and the
+    // shell shows the Traditional dictionary — never the Simplified words beside it.
+    const { unmount } = renderApp({ path: "/", systemLanguage: "zh-TW" });
+    await screen.findAllByText(/^Fifine K669/);
+    await waitFor(() => expect(document.documentElement.lang).toBe("zh-TW"));
+    expect(screen.getByTestId("title-bar-search")).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("搜尋或輸入命令"),
+    );
+    expect(shellAttributes().filter((value) => value.includes("搜索或输入命令"))).toEqual([]);
+    // The Simplified glyphs of the Simplified wording are absent from everything on screen.
+    // (`置` is not on the list: it is the same character in both scripts.)
+    const hits = uiText(document.body).match(/[语寻贴设识别记录键]/g);
+    expect(hits === null ? [] : [...new Set(hits)]).toEqual([]);
+    unmount();
   });
 
   it("regression: dictation failure codes are localized on the home page and the live pill", async () => {
@@ -459,8 +501,17 @@ describe("locale", () => {
     });
     expect(await screen.findByRole("dialog", { name: "设置" })).toBeInTheDocument();
     await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
-    // `system` on an English OS resolves to English.
-    await user.click(screen.getByRole("radio", { name: "跟随系统" }));
+    // 繁體中文 is a language of its own (2026-12-08): the same dialog, in Traditional wording.
+    await user.click(screen.getByRole("radio", { name: "繁體中文" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.locale).toBe("zh-tw");
+    });
+    expect(await screen.findByRole("dialog", { name: "設定" })).toBeInTheDocument();
+    await waitFor(() => expect(document.documentElement.lang).toBe("zh-TW"));
+    expect(screen.getByRole("radiogroup", { name: "語言" })).toBeInTheDocument();
+    // `system` on a Simplified Chinese OS resolves to Simplified; the label is clicked while the
+    // interface is still 繁體.
+    await user.click(screen.getByRole("radio", { name: "跟隨系統" }));
     await waitFor(() => {
       expect(backend.peek().settings.locale).toBe("system");
     });

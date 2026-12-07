@@ -31,6 +31,30 @@ const ZH_JARGON: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.json\b/, "这台电脑上"],
 ];
 
+/** The same list for the Traditional dictionaries: the words are the same words, in Traditional
+ *  script (`zh-TW.ts`, 2026-12-08). */
+const ZH_TW_JARGON: ReadonlyArray<readonly [RegExp, string]> = [
+  [/核心/, "（不出現）"],
+  [/後端/, "快捷鍵方式"],
+  [/邊沿/, "按下 / 鬆開"],
+  [/注入|投遞/, "送出 / 貼上到游標處"],
+  [/(?<![A-Za-z])LLM/, "AI"],
+  // A model's own name may carry it (Qwen3-ASR; MedASR, user decision 2026-11-30).
+  [/(?<!Qwen3-)(?<!Med)ASR/, "語音識別"],
+  [/握手/, "建立加密連線"],
+  [/對端/, "對方裝置"],
+  [/票據/, "配對資訊"],
+  [/枚舉/, "查找"],
+  [/持久化/, "儲存"],
+  [/TTL/, "有效期"],
+  [/(?<!Silero )VAD/, "靜音偵測"],
+  [/UIPI|提權/, "以管理員身分執行的視窗"],
+  [/狀態機/, "（不出現）"],
+  [/熱鍵/, "快捷鍵"],
+  [/收音/, "錄音"],
+  [/\.json\b/, "這臺電腦上"],
+];
+
 /** The same list for the English interface. */
 const EN_JARGON: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bcore\b/i, "(nothing)"],
@@ -62,6 +86,13 @@ const ZH_COLLOQUIAL: ReadonlyArray<readonly [RegExp, string]> = [
   [/搭的|咋|啥/, "（书面说法）"],
   // Screenshot check 2026-09-29: 「说说哪里不好用」「换一个范围试试」「试试 主题 / …」.
   [/说说|试试|看看/, "（书面说法：请描述 / 可选择 / 例如）"],
+];
+const ZH_TW_COLLOQUIAL: ReadonlyArray<readonly [RegExp, string]> = [
+  [/還沒/, "尚未 / 未"],
+  [/沒能/, "未能 / 無法"],
+  [/免得/, "以免"],
+  [/搭的|咋|啥/, "（書面說法）"],
+  [/說說|試試|看看/, "（書面說法：請描述 / 可選擇 / 例如）"],
 ];
 const EN_COLLOQUIAL: ReadonlyArray<readonly [RegExp, string]> = [
   // "Just now" is the standard relative-time label.
@@ -129,7 +160,7 @@ function releaseSources(): string[] {
   };
   for (const root of roots) walk(resolve(repo, root));
   return out.filter(
-    (path) => !path.endsWith("OverlaySheet.tsx") && !/i18n[\\/](zh-CN|en)\.ts$/.test(path),
+    (path) => !path.endsWith("OverlaySheet.tsx") && !/i18n[\\/](zh-CN|zh-TW|en)\.ts$/.test(path),
   );
 }
 
@@ -139,7 +170,11 @@ describe("interface copy", () => {
     for (const locale of LOCALES) {
       const tree: MessageTree = MESSAGES[locale];
       const words =
-        locale === "zh-CN" ? [...ZH_JARGON, ...ZH_COLLOQUIAL] : [...EN_JARGON, ...EN_COLLOQUIAL];
+        locale === "zh-CN"
+          ? [...ZH_JARGON, ...ZH_COLLOQUIAL]
+          : locale === "zh-TW"
+            ? [...ZH_TW_JARGON, ...ZH_TW_COLLOQUIAL]
+            : [...EN_JARGON, ...EN_COLLOQUIAL];
       for (const path of leafPaths(tree)) {
         if (specSheetOnly(path)) continue;
         const text = shownWords(leafText(tree, path));
@@ -157,6 +192,7 @@ describe("interface copy", () => {
   it("the technical-details lines say so", () => {
     for (const path of TECHNICAL_KEYS) {
       expect(leafText(MESSAGES["zh-CN"], path)).toMatch(/^技术细节：/);
+      expect(leafText(MESSAGES["zh-TW"], path)).toMatch(/^技術細節：/);
       expect(leafText(MESSAGES.en, path)).toMatch(/^Technical details: /);
     }
   });

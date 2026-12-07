@@ -17,6 +17,7 @@ import {
   translate,
   zhCN,
   zhT,
+  zhTW,
 } from "./index";
 
 const CJK = /[一-鿿]/;
@@ -35,7 +36,9 @@ describe("i18n dictionaries", () => {
 
   it("the English dictionary carries no CJK text except the language names themselves", () => {
     const allowed = new Set([
+      // Each language is named in itself (an endonym, like `English`) in the option list.
       "settings.general.locale.zh-cn",
+      "settings.general.locale.zh-tw",
       "language.zh",
       "language.yue",
       "language.ja",
@@ -51,7 +54,7 @@ describe("i18n dictionaries", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("every plural leaf has both non-empty forms in both locales", () => {
+  it("every plural leaf has both non-empty forms in every locale", () => {
     for (const locale of LOCALES) {
       const tree: MessageTree = MESSAGES[locale];
       const leaves = leafPaths(tree).map((path) => lookup(tree, path));
@@ -65,17 +68,66 @@ describe("i18n dictionaries", () => {
       ).toEqual([]);
     }
   });
+
+  /** Simplified glyphs a Traditional screen never shows. Only unambiguous ones: `台`, `里`, `后`,
+   *  `与` are correct Traditional characters inside other words (「控制台」, 「阿里」, 「参与」). */
+  const SIMPLIFIED_ONLY =
+    "别识录时开写设条这机务语润个词复记会电脑选对听无结动贴请说备内则输发启连认规钥键换统预应没历关显处导为话点确码试过删标当页额边择实载";
+
+  it("regression: no leaf of the Traditional dictionary keeps a Simplified glyph", () => {
+    // 2026-12-08: `zh-TW.ts` is derived from `zh-CN.ts`; a value copied over by hand, or a merge
+    // that took the Simplified side, would put Mainland wording on a 繁體 screen.
+    const offenders: string[] = [];
+    for (const path of leafPaths(zhTW)) {
+      const leaf = lookup(zhTW, path);
+      const text = typeof leaf === "string" ? leaf : `${leaf?.one ?? ""}${leaf?.other ?? ""}`;
+      const hits = text.match(new RegExp(`[${SIMPLIFIED_ONLY}]`, "g"));
+      if (hits !== null) offenders.push(`${path}: ${[...new Set(hits)].join("")}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the Traditional dictionary reads as a person familiar with Traditional software would write it", () => {
+    // Script alone is not enough: these are the words the Simplified product uses for the same
+    // thing, and 繁體 Chinese software does not.
+    expect(translate("zh-TW", "common.save")).toBe("儲存");
+    expect(translate("zh-TW", "common.clipboardUnavailable")).toBe("無法存取剪貼簿 · 未複製");
+    expect(translate("zh-TW", "page.readout.injectPaste")).toBe("貼上到游標處");
+    expect(translate("zh-TW", "home.engine.livePreview")).toBe("即時預覽");
+    expect(translate("zh-TW", "settings.general.locale.zh-tw")).toBe("繁體中文");
+    expect(translate("zh-TW", "settings.general.locale.zh-cn")).toBe("簡體中文");
+    // …and the two Chinese dictionaries really do differ, so the file is not a copy of zh-CN.
+    for (const key of [
+      "common.save",
+      "page.readout.injectPaste",
+      "home.engine.livePreview",
+    ] as const) {
+      expect(translate("zh-TW", key)).not.toBe(translate("zh-CN", key));
+    }
+    // Product, provider and model names are not translated.
+    expect(translate("zh-TW", "engines.provider.baidu")).toBe("百度智能雲語音");
+  });
 });
 
 describe("resolveLocale", () => {
   it("follows the explicit setting and the browser language for system", () => {
     expect(resolveLocale("zh-cn", "en-US")).toBe("zh-CN");
+    expect(resolveLocale("zh-tw", "en-US")).toBe("zh-TW");
     expect(resolveLocale("en", "zh-CN")).toBe("en");
     expect(resolveLocale("system", "zh-CN")).toBe("zh-CN");
-    expect(resolveLocale("system", "ZH-Hant-TW")).toBe("zh-CN");
+    expect(resolveLocale("system", "zh")).toBe("zh-CN");
+    // A Traditional environment gets the Traditional interface (2026-12-08: 繁體中文 became a
+    // language of its own; the shell's `TrayLocale::for_language` follows the same rule).
+    expect(resolveLocale("system", "ZH-Hant-TW")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-TW")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-HK")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-MO")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-Hant")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-Hans-TW")).toBe("zh-CN");
     expect(resolveLocale("system", "en-GB")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
     expect(intlTag("zh-CN")).toBe("zh-CN");
+    expect(intlTag("zh-TW")).toBe("zh-TW");
     expect(intlTag("en")).toBe("en-US");
   });
 });
@@ -89,11 +141,13 @@ describe("format", () => {
 
   it("picks the plural form by locale and count", () => {
     expect(pluralForm("zh-CN", 1)).toBe("other");
+    expect(pluralForm("zh-TW", 1)).toBe("other");
     expect(pluralForm("en", 1)).toBe("one");
     expect(pluralForm("en", 2)).toBe("other");
     expect(translate("en", "count.entries", { n: 1 })).toBe("1 entry");
     expect(translate("en", "count.entries", { n: 2 })).toBe("2 entries");
     expect(translate("zh-CN", "count.entries", { n: 1 })).toBe("1 条");
+    expect(translate("zh-TW", "count.entries", { n: 1 })).toBe("1 條");
     // A plural key without a count falls back to `other`.
     expect(translate("en", "count.entries")).toBe("{n} entries");
   });

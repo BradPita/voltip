@@ -13,6 +13,8 @@ import { PROVIDER_IDS, type ProviderId } from "./schema";
 const repo = resolve(import.meta.dirname, "../../..");
 const PAGES = {
   "zh-CN": "docs/site/zh/recognition/providers.md",
+  // The site publishes one Chinese guide; `zh-TW` reads it as the shell's `GuidePage::url` does.
+  "zh-TW": "docs/site/zh/recognition/providers.md",
   en: "docs/site/recognition/providers.md",
 } as const;
 /** Nothing to set up: the built-in service comes with the app, this device's models are cards of
