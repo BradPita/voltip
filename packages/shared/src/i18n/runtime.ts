@@ -1,9 +1,10 @@
-// Locale resolution, key paths and interpolation. The dictionaries (`zh-CN.ts`, `en.ts`) share one
-// nested shape (`Messages`, derived from zh-CN); a leaf is either a plain string with `{name}`
-// placeholders or a `{ one, other }` pair picked by the `n` parameter (`{n} 条` vs `{n} entries`).
+// Locale resolution, key paths and interpolation. The dictionaries (`zh-CN.ts`, `zh-TW.ts`, `en.ts`)
+// share one nested shape (`Messages`, derived from zh-CN); a leaf is either a plain string with
+// `{name}` placeholders or a `{ one, other }` pair picked by the `n` parameter (`{n} 条` vs
+// `{n} entries`).
 import type { LocaleSetting } from "../schema";
 
-export const LOCALES = ["zh-CN", "en"] as const;
+export const LOCALES = ["zh-CN", "zh-TW", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
 
 /** A count-sensitive leaf; `one` is used for `n === 1` in English, never in Chinese. */
@@ -34,15 +35,29 @@ export function resolveLocale(setting: LocaleSetting, navigatorLanguage: string)
   switch (setting) {
     case "zh-cn":
       return "zh-CN";
+    case "zh-tw":
+      return "zh-TW";
     case "en":
       return "en";
     case "system":
-      return navigatorLanguage.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+      return systemLocale(navigatorLanguage);
   }
+}
+
+/** What `navigator.language` resolves to: Traditional for `zh-TW` / `zh-HK` / `zh-MO` and any
+ *  `zh-Hant…`, Simplified for `zh-Hans…` and for a bare `zh`, English for everything else. */
+function systemLocale(tag: string): Locale {
+  const parts = tag.trim().toLowerCase().split("-");
+  if (parts[0] !== "zh") return "en";
+  if (parts.includes("hans")) return "zh-CN";
+  if (parts.some((part) => part === "hant" || part === "tw" || part === "hk" || part === "mo"))
+    return "zh-TW";
+  return "zh-CN";
 }
 
 /** BCP 47 tag for `Intl` (`Intl.DateTimeFormat`, `toLocaleString`). */
 export function intlTag(locale: Locale): string {
+  if (locale === "zh-TW") return "zh-TW";
   return locale === "zh-CN" ? "zh-CN" : "en-US";
 }
 
@@ -50,9 +65,9 @@ export function isPlural(leaf: MessageLeaf): leaf is PluralForms {
   return typeof leaf !== "string";
 }
 
-/** Which plural form a count selects; Chinese has no singular. */
+/** Which plural form a count selects; neither Chinese has a singular. */
 export function pluralForm(locale: Locale, n: number): keyof PluralForms {
-  if (locale === "zh-CN") return "other";
+  if (locale !== "en") return "other";
   return n === 1 ? "one" : "other";
 }
 

@@ -108,6 +108,9 @@ pub enum Locale {
     System,
     /// 简体中文.
     ZhCn,
+    /// 繁體中文 (2026-12-08): the Traditional dictionary, `packages/shared/src/i18n/zh-TW.ts`.
+    /// The tray menu and the keychain notice still speak 简体中文 (`tray::TrayLocale`).
+    ZhTw,
     /// English.
     En,
 }
@@ -912,8 +915,10 @@ mod tests {
         store.save(&s2).unwrap();
         assert_eq!(store.load().unwrap(), s2);
         assert_eq!(serde_json::to_string(&Locale::ZhCn).unwrap(), r#""zh-cn""#);
+        assert_eq!(serde_json::to_string(&Locale::ZhTw).unwrap(), r#""zh-tw""#);
         assert_eq!(serde_json::to_string(&Locale::En).unwrap(), r#""en""#);
         assert_eq!(serde_json::from_str::<Locale>(r#""system""#).unwrap(), Locale::System);
+        assert_eq!(serde_json::from_str::<Locale>(r#""zh-tw""#).unwrap(), Locale::ZhTw);
         assert!(serde_json::from_str::<Locale>(r#""zh_cn""#).is_err(), "only the kebab-case form is on the wire");
     }
 

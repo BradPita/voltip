@@ -186,7 +186,7 @@ pub enum UiCommand {
         /// The whole setting.
         recording: voltip_core::RecordingSettings,
     },
-    /// UI language (`system` | `zh-cn` | `en`); persisted, every window follows `settings`.
+    /// UI language (`system` | `zh-cn` | `zh-tw` | `en`); persisted, every window follows `settings`.
     SettingsSetLocale {
         /// Language.
         locale: Locale,
@@ -1623,6 +1623,8 @@ mod tests {
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetRelay { url: None, enabled: false }));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_locale","locale":"zh-cn"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetLocale(Locale::ZhCn)));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_locale","locale":"zh-tw"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::SetLocale(Locale::ZhTw)));
         assert!(
             serde_json::from_str::<UiCommand>(r#"{"command":"settings_set_locale","locale":"fr"}"#).is_err(),
             "unknown locales are refused at the IPC layer"
